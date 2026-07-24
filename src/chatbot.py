@@ -2,6 +2,8 @@
 Main chatbot pipeline.
 """
 
+from pathlib import Path
+
 from config import (
     MAX_HISTORY,
     PERSONALITY_UPDATE_INTERVAL,
@@ -12,8 +14,13 @@ from mood_detector import MoodDetector
 from personality_classifier import PersonalityClassifier
 from prompt_engine import PromptEngine
 from response_generator import ResponseGenerator
+from session_store import SessionStore
 
 from utils import get_logger
+
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+SESSION_DB_PATH = PROJECT_ROOT / "data" / "sessions.db"
 
 
 logger = get_logger(__name__)
@@ -21,9 +28,15 @@ logger = get_logger(__name__)
 
 class PersonaMoodChatbot:
 
-    def __init__(self):
+    def __init__(self, session_id=None, session_store_path=None):
 
         logger.info("Initializing PersonaMood-AI...")
+
+        self.session_id = session_id
+
+        self.session_store = SessionStore(
+            str(session_store_path or SESSION_DB_PATH)
+        )
 
         self.memory = ConversationMemory(
             max_history=MAX_HISTORY
@@ -38,8 +51,38 @@ class PersonaMoodChatbot:
         self.generator = ResponseGenerator()
 
         self.personality_profile = None
+        self.current_mood = None
+
+        self._restore_session()
 
         logger.info("Initialization complete.")
+
+    def _restore_session(self):
+
+        if self.session_id is None:
+            return
+
+        session = self.session_store.load_session(self.session_id)
+
+        if not session:
+            return
+
+        self.memory.load_from_history(session.get("conversation", []))
+
+        self.personality_profile = session.get("personality")
+        self.current_mood = session.get("mood")
+
+    def _persist_session(self):
+
+        if self.session_id is None:
+            return
+
+        self.session_store.save_session(
+            session_id=self.session_id,
+            conversation=self.memory.get_history(),
+            personality=self.personality_profile or {},
+            mood=self.current_mood or "neutral",
+        )
 
     def _update_personality(self, message):
 
@@ -81,6 +124,7 @@ class PersonaMoodChatbot:
 
         # Current mood
         mood = self.mood.predict(message)
+        self.current_mood = mood
 
         # Build prompt
         system_prompt = self.prompt_engine.build_prompt(
@@ -98,6 +142,8 @@ class PersonaMoodChatbot:
         # Store assistant response
         self.memory.add_assistant(response)
 
+        self._persist_session()
+
         logger.info("Response generated successfully.")
 
         return {
@@ -113,3 +159,6 @@ class PersonaMoodChatbot:
         self.memory.clear()
 
         self.personality_profile = None
+        self.current_mood = None
+
+        self._persist_session()
