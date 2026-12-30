@@ -1,6 +1,6 @@
 # 🧠 PersonaMood-AI
 
-> An intelligent AI chatbot that personalizes conversations using **Big Five Personality Detection**, **Mood Detection**, **Prompt Engineering**, and **OpenAI GPT**.
+> An experimental intelligent AI chatbot that personalizes conversations using **Big Five Personality Detection**, **Mood Detection**, **Prompt Engineering**, and **OpenAI GPT**.
 
 ---
 
